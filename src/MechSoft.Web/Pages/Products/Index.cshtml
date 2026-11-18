@@ -48,6 +48,12 @@
             <a href="/Products" class="rounded-md px-3 py-2 text-sm text-slate-500 hover:underline">Clear</a>
         }
     </form>
+    @if (!string.IsNullOrWhiteSpace(Model.Search))
+    {
+        <div class="text-xs text-slate-500" aria-live="polite">
+            Showing parts matching &ldquo;<span class="font-medium text-slate-800">@Model.Search</span>&rdquo; (@Model.Parts.Count of @(Model.TotalPartsCount) in the catalogue)
+        </div>
+    }
 
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <!-- Left: parts table -->
@@ -80,7 +86,13 @@
                                         <span class="font-medium text-slate-900">@p.Sku</span>
                                     </div>
                                 </td>
-                                <td class="px-3 py-2 text-slate-700">@p.Name</td>
+                                <td class="px-3 py-2 text-slate-700">
+                                    <div class="font-medium text-slate-900">@p.Name</div>
+                                    @if (!string.IsNullOrWhiteSpace(Model.Search))
+                                    {
+                                        <div class="text-xs text-slate-400">@p.Material</div>
+                                    }
+                                </td>
                                 <td class="px-3 py-2 text-slate-700">@p.Category</td>
                             </tr>
                         }
@@ -97,6 +109,13 @@
         <div class="lg:col-span-3 space-y-4">
             @if (Model.Selected is { } part)
             {
+                @if (!string.IsNullOrWhiteSpace(Model.Search) && !Model.Parts.Any(p => p.Id == part.Id))
+                {
+                    <div class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 flex items-center justify-between">
+                        <span>Viewing part <strong>@part.Sku</strong> (currently outside the search results for &ldquo;@Model.Search&rdquo;).</span>
+                        <a href="@Url.Page("Index", new { search = Model.Search })" class="underline hover:text-amber-900 font-medium">Show matching part</a>
+                    </div>
+                }
                 <div class="rounded-lg border border-slate-200 bg-white p-4">
                     <div class="flex flex-wrap items-start justify-between gap-4">
                         <div class="flex items-start gap-4">
@@ -130,7 +149,7 @@
                         </div>
                         <div class="text-right">
                             <button type="button" onclick="openEditPart()" class="text-xs font-medium text-sky-700 hover:underline">Edit</button>
-                            <div class="mt-1"><a href="/Inventory?search=@Uri.EscapeDataString(part.Sku)" class="text-xs text-slate-500 hover:underline">View stock in Inventory &rarr;</a></div>
+                            <div class="mt-1"><a href="/Inventory?q=@Uri.EscapeDataString(part.Sku)" class="text-xs text-slate-500 hover:underline">View stock in Inventory &rarr;</a></div>
                         </div>
                     </div>
 
@@ -196,12 +215,11 @@
                 <script type="application/json" id="selectedPartJson">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(new
                 {
                     id = part.Id,
+                    version = part.Version,
                     sku = part.Sku,
                     name = part.Name,
                     material = part.Material,
                     category = part.Category,
-                    stock = part.Stock,
-                    status = (int)part.Status,
                     notes = part.Notes ?? string.Empty,
                     vendorName = part.VendorName,
                     vendorContactPerson = part.VendorContactPerson,
@@ -223,8 +241,8 @@
 <!-- New Part modal -->
 <div id="newPartModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
     <div class="w-full max-w-2xl rounded-lg bg-white shadow-xl max-h-[90vh] overflow-y-auto">
-        <form method="post" asp-page-handler="Save">
-            <input type="hidden" asp-for="NewPart.Id" />
+        <form method="post" id="partForm">
+            @Html.AntiForgeryToken()
             <div class="flex items-center justify-between border-b border-slate-200 px-5 py-3">
                 <h3 id="partModalTitle" class="text-sm font-semibold text-slate-900">New Part</h3>
                 <button type="button" onclick="document.getElementById('newPartModal').classList.add('hidden')" class="text-slate-400 hover:text-slate-600">&#10005;</button>
@@ -244,8 +262,6 @@
                         <input asp-for="NewPart.Category" class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm" />
                     </label>
                 </div>
-                <input asp-for="NewPart.Stock" type="hidden" />
-                <input asp-for="NewPart.Status" type="hidden" />
 
                 <div class="rounded-md border border-slate-200 p-3">
                     <div class="mb-2 text-xs font-semibold uppercase text-slate-500">Vendor Details</div>
@@ -288,17 +304,17 @@
 @section Scripts {
 <script>
     (function () {
+        const CREATE_URL = "@Url.Page("Index", "Create")";
+        const UPDATE_URL = "@Url.Page("Index", "Update")";
         const rowsHost = document.getElementById('specRows');
         const modal = document.getElementById('newPartModal');
         const title = document.getElementById('partModalTitle');
+        const form = document.getElementById('partForm');
         const fields = {
-            id: document.getElementById('NewPart_Id'),
             sku: document.getElementById('NewPart_Sku'),
             name: document.getElementById('NewPart_Name'),
             material: document.getElementById('NewPart_Material'),
             category: document.getElementById('NewPart_Category'),
-            stock: document.getElementById('NewPart_Stock'),
-            status: document.getElementById('NewPart_Status'),
             notes: document.getElementById('NewPart_Notes'),
             vendorName: document.getElementById('NewPart_VendorName'),
             vendorContactPerson: document.getElementById('NewPart_VendorContactPerson'),
@@ -307,25 +323,37 @@
         };
 
         function addRow(label, value) {
-            const idx = rowsHost.children.length;
             const row = document.createElement('div');
             row.className = 'flex gap-2';
-            row.innerHTML = `
-                <input name="NewPart.SpecLabels[${idx}]" value="${label ?? ''}" placeholder="Label" class="w-1/2 rounded-md border border-slate-200 px-3 py-1.5 text-sm" />
-                <input name="NewPart.SpecValues[${idx}]" value="${value ?? ''}" placeholder="Value" class="w-1/2 rounded-md border border-slate-200 px-3 py-1.5 text-sm" />
-                <button type="button" class="text-red-600 text-xs hover:underline" onclick="this.parentElement.remove()">Remove</button>
-            `;
+            const lInp = document.createElement('input');
+            lInp.name = 'NewPart.SpecLabels';
+            lInp.placeholder = 'Label';
+            lInp.className = 'w-1/2 rounded-md border border-slate-200 px-3 py-1.5 text-sm';
+            lInp.value = label ?? '';
+
+            const vInp = document.createElement('input');
+            vInp.name = 'NewPart.SpecValues';
+            vInp.placeholder = 'Value';
+            vInp.className = 'w-1/2 rounded-md border border-slate-200 px-3 py-1.5 text-sm';
+            vInp.value = value ?? '';
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'text-red-600 text-xs hover:underline';
+            btn.textContent = 'Remove';
+            btn.onclick = function() { row.remove(); };
+
+            row.appendChild(lInp);
+            row.appendChild(vInp);
+            row.appendChild(btn);
             rowsHost.appendChild(row);
         }
 
         function resetForm() {
-            fields.id.value = '';
             fields.sku.value = '';
             fields.name.value = '';
             fields.material.value = '';
             fields.category.value = '';
-            fields.stock.value = 0;
-            fields.status.value = 2; // new parts start out of stock; set stock on the Inventory page
             fields.notes.value = '';
             fields.vendorName.value = '';
             fields.vendorContactPerson.value = '';
@@ -337,6 +365,7 @@
 
         window.openNewPart = function () {
             title.textContent = 'New Part';
+            form.action = CREATE_URL;
             resetForm();
             modal.classList.remove('hidden');
         };
@@ -347,13 +376,12 @@
             const data = JSON.parse(el.textContent);
 
             title.textContent = 'Edit ' + data.sku;
-            fields.id.value = data.id;
+            // REQ-04: identity and the expected version travel in the action URL, never as form fields.
+            form.action = UPDATE_URL + (UPDATE_URL.indexOf('?') === -1 ? '?' : '&') + 'id=' + encodeURIComponent(data.id) + '&version=' + encodeURIComponent(data.version);
             fields.sku.value = data.sku;
             fields.name.value = data.name;
             fields.material.value = data.material;
             fields.category.value = data.category;
-            fields.stock.value = data.stock;
-            fields.status.value = data.status;
             fields.notes.value = data.notes;
             fields.vendorName.value = data.vendorName || '';
             fields.vendorContactPerson.value = data.vendorContactPerson || '';

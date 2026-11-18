@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.0.31903.59
+# Visual Studio Version 18
+VisualStudioVersion = 18.11.12328.437 stable
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{3D1DABF0-C70A-4B18-B2B3-60A2FBC83842}"
 EndProject
@@ -13,13 +13,12 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MechSoft.Infrastructure", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MechSoft.Web", "src\MechSoft.Web\MechSoft.Web.csproj", "{2B17EFBA-951A-4A12-B2FE-58B0F48FCB5F}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "test", "test", "{F95AFD56-888A-4153-AF77-B738FACFDF17}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 		Release|Any CPU = Release|Any CPU
-	EndGlobalSection
-	GlobalSection(SolutionProperties) = preSolution
-		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
 		{79A80152-25C5-4294-A7A2-3E7B0B0CCDEC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
@@ -39,10 +38,16 @@ Global
 		{2B17EFBA-951A-4A12-B2FE-58B0F48FCB5F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{2B17EFBA-951A-4A12-B2FE-58B0F48FCB5F}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{79A80152-25C5-4294-A7A2-3E7B0B0CCDEC} = {3D1DABF0-C70A-4B18-B2B3-60A2FBC83842}
 		{04D35E0D-E53F-42D9-BEB7-5660ADB8CAA8} = {3D1DABF0-C70A-4B18-B2B3-60A2FBC83842}
 		{60364A70-AC82-4B05-A43B-755F9174EC89} = {3D1DABF0-C70A-4B18-B2B3-60A2FBC83842}
 		{2B17EFBA-951A-4A12-B2FE-58B0F48FCB5F} = {3D1DABF0-C70A-4B18-B2B3-60A2FBC83842}
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {25808206-DC88-447E-B365-D45156CBB93A}
 	EndGlobalSection
 EndGlobal
