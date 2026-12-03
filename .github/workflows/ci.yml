@@ -1,0 +1,114 @@
+name: MechSoft CI/CD (narmadha)
+
+on:
+  push:
+    branches:
+      - narmadha
+  pull_request:
+    branches:
+      - narmadha
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-unit-tests:
+    name: Build, Web Unit Tests & Publish Package
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore dependencies
+        run: dotnet restore MechSoft.sln
+
+      - name: Build solution
+        run: dotnet build MechSoft.sln --no-restore
+
+      - name: Run Web Handler unit tests
+        run: dotnet test tests/MechSoft.Web.Tests/MechSoft.Web.Tests.csproj --no-build --logger "trx;LogFileName=web-tests.trx"
+
+      - name: Publish MechSoft.Web (CD package check)
+        run: dotnet publish src/MechSoft.Web/MechSoft.Web.csproj -c Release -o ./artifacts/publish --no-restore
+
+      - name: Upload test results & publish artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-and-unit-outputs
+          path: |
+            tests/MechSoft.Web.Tests/TestResults/**/*.trx
+            artifacts/publish/**
+          retention-days: 7
+
+  integration-and-ui-tests:
+    name: Infrastructure & Playwright UI Tests
+    needs: build-and-unit-tests
+    runs-on: ubuntu-latest
+
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: MechSoft_Ci!2026
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "(/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'MechSoft_Ci!2026' -C -Q 'SELECT 1' || /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P 'MechSoft_Ci!2026' -Q 'SELECT 1') >/dev/null 2>&1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+          --health-start-period 15s
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore & build solution
+        run: |
+          dotnet restore MechSoft.sln
+          dotnet build MechSoft.sln --no-restore
+
+      - name: Wait for SQL Server port
+        run: timeout 60 bash -c 'until (echo > /dev/tcp/localhost/1433) >/dev/null 2>&1; do sleep 2; done'
+
+      - name: Run Infrastructure integration tests
+        env:
+          MECHSOFT_TEST_CONNECTION: Server=localhost,1433;Database=MechSoftInventory_ServiceTests;User Id=sa;Password=MechSoft_Ci!2026;TrustServerCertificate=True
+        run: dotnet test tests/MechSoft.Infrastructure.Tests/MechSoft.Infrastructure.Tests.csproj --no-build --logger "trx;LogFileName=infra-tests.trx"
+
+      - name: Install Playwright Chromium & system dependencies
+        run: pwsh tests/MechSoft.Web.UiTests/bin/Debug/net8.0/playwright.ps1 install chromium --with-deps
+
+      - name: Run Playwright UI tests (headless)
+        env:
+          MECHSOFT_BASE_URL: http://localhost:5069
+          MECHSOFT_START_SITE: "1"
+          MECHSOFT_TEST_CONNECTION: Server=localhost,1433;Database=MechSoftInventory_UiTests;User Id=sa;Password=MechSoft_Ci!2026;TrustServerCertificate=True
+        run: dotnet test tests/MechSoft.Web.UiTests/MechSoft.Web.UiTests.csproj --no-build -s ci.runsettings --logger "trx;LogFileName=ui-tests.trx"
+
+      - name: Upload test results & failure screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-and-ui-results
+          path: |
+            tests/MechSoft.Infrastructure.Tests/TestResults/**/*.trx
+            tests/MechSoft.Web.UiTests/TestResults/**/*.trx
+            tests/MechSoft.Web.UiTests/bin/**/artifacts/**
+          retention-days: 14

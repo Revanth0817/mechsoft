@@ -6,8 +6,9 @@
       "src\\MechSoft.Domain\\MechSoft.Domain.csproj",
       "src\\MechSoft.Infrastructure\\MechSoft.Infrastructure.csproj",
       "src\\MechSoft.Web\\MechSoft.Web.csproj",
-      "test\\MechSoft.Web.UiTests\\MechSoft.Web.UiTests.csproj",
-      "test\\MechSoft.Web.Tests\\MechSoft.Web.Tests.csproj"
+      "tests\\MechSoft.Infrastructure.Tests\\MechSoft.Infrastructure.Tests.csproj",
+      "tests\\MechSoft.Web.Tests\\MechSoft.Web.Tests.csproj",
+      "tests\\MechSoft.Web.UiTests\\MechSoft.Web.UiTests.csproj"
     ]
   }
 }
